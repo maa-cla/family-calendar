@@ -35,7 +35,7 @@
 
 <main class="layout">
   <section id="calendarPane" class="calendar-pane">
-    <div class="weekdays"><span class="sun">日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span class="sat">土</span></div>
+    <div id="weekdays" class="weekdays" aria-label="曜日"></div>
     <div id="grid" class="grid"></div>
   </section>
   <section id="listPane" class="list-pane" hidden></section>
@@ -98,6 +98,14 @@
       <p class="hint">「夫を招待」がオンのカテゴリの予定に、自動で招待が送られます。</p>
       <label class="field"><span>メールアドレス</span>
         <input name="husbandEmail" type="email" inputmode="email" autocomplete="off" placeholder="example@gmail.com"></label>
+
+      <h3>カレンダー表示</h3>
+      <label class="field"><span>週の始まり</span>
+        <select name="weekStart">
+          <option value="1">月曜日</option>
+          <option value="0">日曜日</option>
+        </select>
+      </label>
 
       <h3>カテゴリと色分けのルール</h3>
       <p class="hint">上から順にチェックします。キーワードが予定の「タイトル・メモ・場所」に入っていれば、そのカテゴリの色になります。キーワードは「、」区切りで入力します。</p>

@@ -1,6 +1,6 @@
 // オフラインでもアプリ本体が開けるようにキャッシュするサービスワーカー
 // オンライン時は常に最新版を取得し、オフライン（または通信が遅い）時だけ保存版を使う
-const VERSION = 'fc-v3';
+const VERSION = 'fc-v4';
 const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 

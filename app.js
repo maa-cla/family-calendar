@@ -39,7 +39,8 @@ const WEATHER_LOC = { name: '練馬区', lat: 35.7356, lon: 139.6517 };
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 const LS = {
   cfg: 'fc.cfg', settings: 'fc.settings', events: 'fc.events', queue: 'fc.queue',
-  weather: 'fc.weather', view: 'fc.view', synced: 'fc.synced', hidden: 'fc.hidden'
+  weather: 'fc.weather', view: 'fc.view', synced: 'fc.synced', hidden: 'fc.hidden',
+  weekStart: 'fc.weekStart'
 };
 
 /* ================= 保存 ================= */
@@ -58,6 +59,7 @@ const state = {
   queue: store.get(LS.queue, []),
   weather: store.get(LS.weather, null),
   view: store.get(LS.view, 'month'),
+  weekStart: store.get(LS.weekStart, 0),
   hidden: new Set(store.get(LS.hidden, [])),
   lastSynced: store.get(LS.synced, null),
   cursor: null,
@@ -387,6 +389,7 @@ function render() {
   renderStatus();
   renderBanner();
   renderLegend();
+  renderWeekdays();
   if (state.view === 'month') {
     $('#calendarPane').hidden = false;
     $('#listPane').hidden = true;
@@ -438,6 +441,13 @@ function renderLegend() {
       <span class="dot"></span>${esc(c.name)}${c.invite ? ' 💌' : ''}</button>`).join('');
 }
 
+function renderWeekdays() {
+  const labels = Array.from({ length: 7 }, (_, i) => (state.weekStart + i) % 7);
+  $('#weekdays').innerHTML = labels.map(day =>
+    `<span class="${day === 0 ? 'sun' : day === 6 ? 'sat' : ''}">${WEEK[day]}</span>`
+  ).join('');
+}
+
 function chipHtml(e, showTime) {
   const t = !e.allDay && showTime ? `<span class="t">${hm(new Date(e.s))}</span>` : '';
   return `<div class="chip ${e.allDay ? 'allday' : ''} ${e.pending ? 'pending' : ''}" style="--c:${colorOf(e)}">${t}${esc(e.title)}</div>`;
@@ -445,9 +455,10 @@ function chipHtml(e, showTime) {
 
 function renderGrid() {
   const first = state.cursor;
-  const start = addDays(first, -first.getDay());
+  const offset = (first.getDay() - state.weekStart + 7) % 7;
+  const start = addDays(first, -offset);
   const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  const weeks = Math.ceil((first.getDay() + daysInMonth) / 7);
+  const weeks = Math.ceil((offset + daysInMonth) / 7);
   const today = ymd(new Date());
   const sel = ymd(state.selected);
   const maxChips = window.innerWidth < 700 ? 3 : 4;
@@ -714,6 +725,7 @@ function openSettings() {
   f.url.value = state.cfg.url || '';
   f.token.value = state.cfg.token || '';
   f.husbandEmail.value = state.settings.husbandEmail || '';
+  f.weekStart.value = String(state.weekStart);
   draftCats = clone(state.settings.categories);
   renderCatEditor();
   $('#testResult').textContent = '';
@@ -840,6 +852,8 @@ sForm.addEventListener('submit', async ev => {
   }
   state.cfg = newCfg;
   store.set(LS.cfg, newCfg);
+  state.weekStart = Number(f.weekStart.value) === 1 ? 1 : 0;
+  store.set(LS.weekStart, state.weekStart);
   settingsDlg.close();
   if (cfgChanged) {
     state.demo = !newCfg.url;
