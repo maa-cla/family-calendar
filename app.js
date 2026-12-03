@@ -80,6 +80,8 @@ const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const startOfMonth = d => new Date(d.getFullYear(), d.getMonth(), 1);
 const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
+const weekOffset = d => (d.getDay() - state.weekStart + 7) % 7;
+const startOfWeek = d => addDays(d, -weekOffset(d));
 function parseDate(s) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
   return new Date(s);
@@ -390,7 +392,7 @@ function render() {
   renderBanner();
   renderLegend();
   renderWeekdays();
-  if (state.view === 'month') {
+  if (state.view !== 'list') {
     $('#calendarPane').hidden = false;
     $('#listPane').hidden = true;
     renderGrid();
@@ -404,8 +406,17 @@ function render() {
 
 function renderHeader() {
   const c = state.cursor;
-  $('#monthTitle').textContent = `${c.getFullYear()}年${c.getMonth() + 1}月`;
-  $('#viewBtn').textContent = state.view === 'month' ? 'リスト' : '月';
+  const weekly = state.view === 'week';
+  let title = `${c.getFullYear()}年${c.getMonth() + 1}月`;
+  if (weekly) {
+    const start = startOfWeek(state.selected);
+    const end = addDays(start, 6);
+    title = `${start.getMonth() + 1}/${start.getDate()}〜${end.getMonth() + 1}/${end.getDate()}`;
+  }
+  $('#monthTitle').textContent = title;
+  $('#viewBtn').value = state.view;
+  $('#prevBtn').setAttribute('aria-label', weekly ? '前の週' : '前の月');
+  $('#nextBtn').setAttribute('aria-label', weekly ? '次の週' : '次の月');
 }
 
 function renderStatus() {
@@ -455,15 +466,15 @@ function chipHtml(e, showTime) {
 
 function renderGrid() {
   const first = state.cursor;
-  const offset = (first.getDay() - state.weekStart + 7) % 7;
-  const start = addDays(first, -offset);
+  const weekly = state.view === 'week';
+  const start = startOfWeek(weekly ? state.selected : first);
   const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  const weeks = Math.ceil((offset + daysInMonth) / 7);
+  const dayCount = weekly ? 7 : Math.ceil((weekOffset(first) + daysInMonth) / 7) * 7;
   const today = ymd(new Date());
   const sel = ymd(state.selected);
   const maxChips = window.innerWidth < 700 ? 3 : 4;
   let html = '';
-  for (let i = 0; i < weeks * 7; i++) {
+  for (let i = 0; i < dayCount; i++) {
     const d = addDays(start, i);
     const key = ymd(d);
     const evs = eventsForDay(d);
@@ -471,14 +482,14 @@ function renderGrid() {
     const list = evs.filter(e => !e.holiday);
     const w = state.weather && state.weather.daily[key];
     const cls = ['cell'];
-    if (d.getMonth() !== first.getMonth()) cls.push('other');
+    if (!weekly && d.getMonth() !== first.getMonth()) cls.push('other');
     if (key === today) cls.push('today');
     if (key === sel) cls.push('selected');
     if (d.getDay() === 0) cls.push('sun');
     if (d.getDay() === 6) cls.push('sat');
     if (hol) cls.push('hol');
     const wx = w ? `<span class="wx" title="${wxLabel(w.code)}">${wxIcon(w.code)}<small><b>${Math.round(w.max)}</b>/<i>${Math.round(w.min)}</i></small></span>` : '';
-    const shown = list.slice(0, list.length > maxChips ? maxChips - 1 : maxChips);
+    const shown = weekly ? list : list.slice(0, list.length > maxChips ? maxChips - 1 : maxChips);
     const more = list.length - shown.length;
     html += `<button type="button" class="${cls.join(' ')}" data-date="${key}" aria-label="${dayLabel(d)} 予定${list.length}件">
       <div class="cell-head"><span class="num">${d.getDate()}</span>${wx}</div>
@@ -486,7 +497,9 @@ function renderGrid() {
       <div class="chips">${shown.map(e => chipHtml(e, true)).join('')}${more > 0 ? `<div class="more">他${more}件</div>` : ''}</div>
     </button>`;
   }
-  $('#grid').innerHTML = html;
+  const grid = $('#grid');
+  grid.classList.toggle('weekly', weekly);
+  grid.innerHTML = html;
 }
 
 function evHtml(e) {
@@ -923,14 +936,27 @@ document.addEventListener('click', ev => {
 [editor, settingsDlg].forEach(dlg => dlg.addEventListener('click', ev => { if (ev.target === dlg) dlg.close(); }));
 
 const fetchedAt = {};
-function goMonth(n) {
-  state.cursor = addMonths(state.cursor, n);
+function navigateCalendar(n) {
+  if (state.view === 'week') {
+    state.selected = addDays(state.selected, n * 7);
+    state.cursor = startOfMonth(state.selected);
+  } else {
+    state.cursor = addMonths(state.cursor, n);
+    selectDayInMonth();
+  }
+  render();
+  fetchVisibleMonth();
+}
+
+function selectDayInMonth() {
   const sameMonthSel = state.selected.getMonth() === state.cursor.getMonth() && state.selected.getFullYear() === state.cursor.getFullYear();
   if (!sameMonthSel) {
     const now = new Date();
     state.selected = (now.getMonth() === state.cursor.getMonth() && now.getFullYear() === state.cursor.getFullYear()) ? startOfDay(now) : state.cursor;
   }
-  render();
+}
+
+function fetchVisibleMonth() {
   const k = ymd(state.cursor);
   if (!fetchedAt[k] || Date.now() - fetchedAt[k] > 5 * 60 * 1000) {
     fetchedAt[k] = Date.now();
@@ -938,15 +964,16 @@ function goMonth(n) {
   }
 }
 
-$('#prevBtn').addEventListener('click', () => goMonth(-1));
-$('#nextBtn').addEventListener('click', () => goMonth(1));
+$('#prevBtn').addEventListener('click', () => navigateCalendar(-1));
+$('#nextBtn').addEventListener('click', () => navigateCalendar(1));
 $('#todayBtn').addEventListener('click', () => {
   state.cursor = startOfMonth(new Date());
   state.selected = startOfDay(new Date());
   render();
+  fetchVisibleMonth();
 });
-$('#viewBtn').addEventListener('click', () => {
-  state.view = state.view === 'month' ? 'list' : 'month';
+$('#viewBtn').addEventListener('change', ev => {
+  state.view = ev.target.value;
   store.set(LS.view, state.view);
   render();
 });
@@ -954,13 +981,13 @@ $('#refreshBtn').addEventListener('click', () => { refresh(); fetchWeather(true)
 $('#settingsBtn').addEventListener('click', openSettings);
 $('#fab').addEventListener('click', () => openEditor(null, ymd(state.selected)));
 
-// スワイプで月移動（スマホ）
+// スワイプで月・週移動（スマホ）
 let touchX = null, touchY = null;
 $('#grid').addEventListener('touchstart', e => { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }, { passive: true });
 $('#grid').addEventListener('touchend', e => {
   if (touchX == null) return;
   const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
-  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) goMonth(dx < 0 ? 1 : -1);
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) navigateCalendar(dx < 0 ? 1 : -1);
   touchX = null;
 });
 

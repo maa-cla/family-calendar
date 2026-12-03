@@ -124,6 +124,9 @@ input, textarea, select { font: inherit; color: inherit; }
 .chip.allday { background: var(--c); color: #fff; border-left-color: var(--c); }
 .chip .t { color: var(--muted); margin-right: 3px; font-variant-numeric: tabular-nums; }
 .chip.pending, .ev.pending { outline: 1px dashed var(--muted); outline-offset: -1px; }
+.weekly .cell { min-height: 176px; }
+.weekly .chip { white-space: normal; overflow-wrap: anywhere; }
+.weekly .chip .t { display: block; margin-right: 0; }
 .more { font-size: 10px; color: var(--muted); padding-left: 4px; }
 
 @media (max-width: 700px) {
